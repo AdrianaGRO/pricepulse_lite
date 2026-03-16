@@ -1,0 +1,20 @@
+# Secrets
+.env
+
+# Database (personal price history — not for sharing)
+prices.db
+
+# Logs
+pricepulse.log
+cron.log
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Internal docs
+private_docs/
+
+# macOS
+.DS_Store
