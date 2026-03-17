@@ -8,6 +8,8 @@ from logger import get_logger
 
 logger = get_logger("extractor")
 
+MIN_PRICE = 1000.00
+
 #Price Cleaner
 
 def clean_price(price_str: str) -> float:
@@ -100,16 +102,32 @@ def extract_product(html: str) -> dict:
     #Price:
     price = None
     price_str = None
-    
+
+    # Generic corner case: price split between integer and decimal spans
+    price_int = soup.find("span", class_=re.compile(r"price", re.I))
+    price_dec = soup.find("span", class_=re.compile(r"decimal", re.I))
+    if price_int and price_dec:
+        int_part = price_int.get_text(strip=True)
+        dec_part = price_dec.get_text(strip=True)
+        price_str = f"{int_part},{dec_part}"
+        logger.info(f"Combined price string from separate spans: {price_str!r}")
+        # Guard: discard if price below MIN_PRICE
+        if price_str:
+            candidate = clean_price(price_str)
+            if candidate is not None and candidate < MIN_PRICE:
+                logger.warning(f"Combined-span price {candidate} below MIN_PRICE — discarding.")
+                price_str = None
+
     #specific selectors for price
-    price_block = soup.find("p", class_=re.compile(r"product-new-price", re.I))
-    if price_block:
-        parts = [t.strip() for t in price_block.stripped_strings if t.strip()]
-        raw = "".join(parts)
-        if any(c.isdigit() for c in raw):
-            price_str = raw
-            logger.info(f"Raw price string extracted: {raw!r}")
-    
+    if not price_str:
+        price_block = soup.find("p", class_=re.compile(r"product-new-price", re.I))
+        if price_block:
+            parts = [t.strip() for t in price_block.stripped_strings if t.strip()]
+            raw = "".join(parts)
+            if any(c.isdigit() for c in raw):
+                price_str = raw
+                logger.info(f"Raw price string extracted: {raw!r}")
+
     #generic fallback for price
     if not price_str:
         generic_price_candidates = [
@@ -117,7 +135,6 @@ def extract_product(html: str) -> dict:
             soup.find("span", class_=re.compile(r"price", re.I)),
             soup.find("p", class_=re.compile(r"price", re.I)),
         ]
-        
         for candidate in generic_price_candidates:
             if candidate:
                 raw = candidate.get_text(strip=True)
@@ -158,6 +175,10 @@ def extract_product(html: str) -> dict:
                 availability = "Out of Stock"
                 break
     logger.info(f"Extracted availability: {availability}")
+    
+    if price is not None and price < MIN_PRICE:
+        logger.warning(f"Extracted price {price} is below MIN_PRICE ({MIN_PRICE}) — discarding.")
+        price = None
     
     result = {
         "name" : name or "Unknown",
@@ -209,6 +230,6 @@ if __name__ == "__main__":
     result = extract_product(sample_html)
     print(f"  Name         : {result['name']}")
     print(f"  Price        : {result['price']}")
-    print(f"  Availability : {result['availability']}") 
-    
-    
+    print(f"  Availability : {result['availability']}")
+
+
